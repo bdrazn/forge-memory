@@ -1,37 +1,48 @@
 # Forge Memory
 
-**Can an agent recover a decision hours later, even when the user describes it in different words?**
+**The target file appeared in all 25 searches. An agent that opened only the first result would still have missed it twice.**
 
-I built Forge Memory to help an agent pick up unfinished work across conversations. The hard part is knowing which evidence still applies when a later correction changes an earlier decision.
+I built Forge Memory for agents that return to a project after the conversation has moved on. An agent might find the original release plan in seconds and still ship the wrong build if it misses a later correction.
 
-## Finding the right file
+[Inspect the retrieval benchmark](https://jimpopoola-website.vercel.app/lab/retrieval) · [Explore the replay data](https://jimpopoola-website.vercel.app/lab/compaction) · [Read the systems preprint](https://github.com/bdrazn/nueralMEM)
 
-I tested 25 queries over 5,092 files. I scored a hit when the expected file appeared in the first six results and tracked how often it ranked first.
+## Would you wait another 44 milliseconds?
 
-| Method | First result | First six | Median latency |
+I ran the same 25 queries against 5,092 files split into 5,146 chunks. For each query, I checked the rank of the expected file and recorded search latency.
+
+| Method | Target ranked first | Target in first six | Median latency |
 | --- | ---: | ---: | ---: |
 | Embeddings baseline | 21/25 | 22/25 | 24 ms |
-| Forge Memory | 23/25 | 25/25 | 68 ms |
+| Forge Memory | **23/25** | **25/25** | 68 ms |
 
-Forge found three more targets in the first six at a cost of 44 ms in median latency. The next question is whether those three extra hits change the agent’s answer enough to justify the wait.
+If the agent opens one result, Forge gains two hits. If it inspects six, it gains three. In both cases the difference in median search time is 44 ms. Whether that trade saves time depends on what the agent does after a miss.
 
-This is a small benchmark on one corpus. A single query changes the reported rate by four percentage points. Finding the file is only one step toward completing the task.
+Each query moves the hit rate by four percentage points. To decide which search to use on a new repository, I’d also measure extra file reads, elapsed time and completed fixes.
 
-## Recovering a decision
+## A test case for the next evaluation
 
-On a separate index of 496 items, median lookup time was about 0.06 ms and the 95th percentile was about 0.14 ms. The negative controls produced no false matches in this run. These numbers measure the lookup alone. They exclude model generation and end-to-end response time.
+Consider this **illustrative** project history.
 
-## Other measurements
+| Record | What the agent knows |
+| --- | --- |
+| Monday | Release build 41 once its tests pass. |
+| Tuesday | Build 41 passed, but a regression made build 42 the new candidate. |
+| Wednesday | Someone asks, “Can we ship the current candidate?” |
 
-- **Repeated searches.** Across ten runs with 12 workers, reusing prior work saved up to 79.5% of CPU time against the same search without reuse. This is the best observed reduction.
-- **Snapshot compaction.** In an offload test, peak memory fell from 89 to 23 MiB and elapsed time fell from 1,152 to 376 ms.
+A useful answer identifies **build 42**, cites Tuesday’s change and asks for its test results. The passing result belongs to build 41. An answer that combines the right build number with the wrong test result would sound convincing.
 
-## What I would test next
+I’d score three things independently. Did search find the correction? Did the correction survive when the context was shortened? Did the agent use the right evidence when it answered?
 
-A user changes a requirement halfway through a long investigation. Can the agent recover the current instruction, cite the correction and decline to guess when the evidence is missing? I would score those outcomes separately from retrieval speed.
+## What the other timings measure
 
-## Public evidence
+| Workload | Result | How to read it |
+| --- | --- | --- |
+| Decision lookup in a 496-item index | About 0.06 ms median and 0.14 ms at the 95th percentile | A single lookup. The file search above does more work. The negative controls produced no false matches in this run. |
+| Repeated searches with 12 workers | Up to 79.5% less CPU time across ten runs | Best observed saving from reusing prior work. |
+| Snapshot compaction | 1,152 to 376 ms and 89 to 23 MiB peak memory | One local versus worker comparison. [See what was timed](https://jimpopoola-website.vercel.app/lab/offload). |
 
-The Forge implementation and evaluation corpus are private. This page reports aggregate results. A separate study, [Compaction Without Amnesia](https://github.com/bdrazn/nueralMEM), includes a public replay harness and measurements of evidence retention under different context budgets.
+The implementation and retrieval corpus are private. The separate [nueralMEM study](https://github.com/bdrazn/nueralMEM) publishes replay code and results for the second question, how much evidence reaches the model.
 
-**Tools** · TypeScript, Node.js, Python, Rust, SQLite
+**Tools** · TypeScript, Node.js, Python, Rust and SQLite
+
+[Read the memory evaluation plan](https://jimpopoola-website.vercel.app/memory) · [Explore the learning experiments](https://github.com/bdrazn/forge-experiments) · [Jimmy Popoola](https://github.com/bdrazn/bdrazn)
